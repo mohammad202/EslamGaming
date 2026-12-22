@@ -247,3 +247,9 @@ $('lx').onclick=()=>{$('lb').hidden=true};$('bb').onclick=$('b2').onclick=board;
 $('ab').onclick=async()=>{if(Net.me&&Net.mode=='server'){await Net.out().catch(()=>{});menu()}else acct()};
 /* start screen reflects who is signed in and what is saved */
 function menu(){const o=loadRun(),on=Net.mode!='local'&&!Net.ro;$('go').disabled=false;$('go').textContent=o?'كمّل رحلتك':Net.me||!on?'ادخل المدينة':'العب كضيف';$('nw').hidden=!o;if(o)setHard(o.h?1:0);$('ab').hidden=!on;$('ab').textContent=Net.me?(Net.mode=='server'?'تسجيل خروج':'غيّر اسمك'):'سجّل دخولك';$('ab').classList.toggle('accent2',on&&!Net.me);const bs=Math.max(best,Net.me&&Net.me.score||0);$('bs').textContent=(Net.me?`هلا ${Net.me.name}. `:'')+(bs?`أعلى نتيجة لك: ${bs}`:Net.ro?'نتيجتك تنحفظ على جهازك فقط.':'')}
+/* ---------- phones play in landscape: full screen and turn if the browser allows it, otherwise ask ---------- */
+const FS=document.fullscreenEnabled&&document.documentElement.requestFullscreen;let rotOk=false,rotP=false;
+async function land(){if(!TCH||exS.off)return;try{if(FS&&!document.fullscreenElement)await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch{}try{await screen.orientation.lock('landscape')}catch{}rotCk()}
+function rotCk(){if(!TCH||exS.off)return;const need=innerHeight>innerWidth&&!rotOk&&G_.on;$('rot').hidden=!need;if(need&&!G_.pause){pause(true);rotP=true}else if(!need&&rotP){rotP=false;pause(false)}}
+$('go').addEventListener('click',()=>{land();setTimeout(rotCk,700)});$('rg').onclick=()=>{rotOk=true;rotCk()};$('rf').onclick=land;addEventListener('resize',()=>setTimeout(rotCk,120));
+if(TCH&&FS){$('fs').hidden=false;$('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen().catch(()=>{}):land();$('fs').blur()};document.addEventListener('fullscreenchange',()=>$('fs').textContent=document.fullscreenElement?'تصغير':'تكبير')}
