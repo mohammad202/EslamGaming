@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>إدارة تحدّي علم</title>
+<style>
+:root{color-scheme:dark;--bg:#1b1f42;--card:#2a2d5e;--line:#565a98;--ink:#f3f1fb;--muted:#c0bde0;--accent:#e8764f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",Tahoma,sans-serif;padding:28px max(16px,4vw)}[hidden]{display:none!important}
+h1{margin:0 0 16px;font-size:32px}input,button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:500 16px inherit;font-family:inherit;padding:6px 16px}button{cursor:pointer}.go{background:var(--accent);color:#1b1f42;border:0;font-weight:700}
+form,.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}.wrap{overflow-x:auto;border-radius:14px}table{width:100%;border-collapse:collapse;background:var(--card);white-space:nowrap}th,td{padding:10px 14px;text-align:start;font-variant-numeric:tabular-nums}th{background:#363a74;font-size:14px}tr+tr td{border-top:1px solid #ffffff14}td button{min-height:34px;padding:2px 12px;font-size:14px;margin-inline-end:6px}#msg{color:#ffb598;min-height:1.6em}
+</style></head><body>
+<h1>إدارة تحدّي علم</h1>
+<form id="f"><input id="k" type="password" placeholder="مفتاح الإدارة" autocomplete="off" required aria-label="مفتاح الإدارة"><button class="go">ادخل</button></form><p id="msg" role="status"></p>
+<div id="main" hidden><div class="bar"><b id="sum"></b><button id="csv">تنزيل CSV</button><button id="re">تحديث</button></div><div class="wrap"><table><thead><tr><th>#</th><th>اللاعب</th><th>النقاط</th><th>المراحل</th><th>الإجابات</th><th>أنهى اللعبة</th><th>آخر دخول</th><th></th></tr></thead><tbody id="t"></tbody></table></div></div>
+<script>
+{const $=i=>document.getElementById(i);let key='',rows=[];
+const call=async(p,b)=>{const r=await fetch('api/admin/'+p,{method:b?'POST':'GET',headers:{authorization:'Bearer '+key,...(b?{'content-type':'application/json'}:{})},body:b&&JSON.stringify(b)}),j=await r.json();if(!r.ok)throw new Error(j.error);return j};
+const load=async()=>{$('msg').textContent='';try{rows=(await call('players')).players;$('f').hidden=true;$('main').hidden=false;$('sum').textContent=`${rows.length} لاعب، ${rows.filter(r=>r.won).length} أنهوا اللعبة`;$('t').replaceChildren(...rows.map((r,i)=>{const tr=document.createElement('tr');[i+1,r.name,r.score,r.stages+'/20',r.right+'/'+r.asked,r.won?'نعم':'لا',new Date(r.seen).toLocaleString('ar-SA-u-ca-gregory-nu-latn')].forEach(v=>tr.insertCell().textContent=v);const c=tr.insertCell(),b=(t,f)=>{const e=document.createElement('button');e.textContent=t;e.onclick=()=>f().then(load).catch(x=>$('msg').textContent=x.message);c.append(e)};
+b('كلمة مرور جديدة',async()=>{const p=prompt('كلمة المرور الجديدة لـ '+r.name+' (8 أحرف على الأقل)');if(p)await call('password',{id:r.id,password:p})});b('حذف',async()=>{if(confirm('حذف '+r.name+' ونتيجته نهائيًا؟'))await call('delete',{id:r.id})});return tr}))}catch(e){$('msg').textContent=e.message}};
+$('f').onsubmit=e=>{e.preventDefault();key=$('k').value;load()};$('re').onclick=load;
+$('csv').onclick=()=>{const safe=v=>{v=String(v);if(/^[=+\-@\t\r]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'},t=[['الاسم','النقاط','المراحل','إجابات صحيحة','عدد الأسئلة','أنهى اللعبة','التسجيل','آخر دخول'],...rows.map(r=>[r.name,r.score,r.stages,r.right,r.asked,r.won?'نعم':'لا',r.created,r.seen])].map(r=>r.map(safe).join(',')).join('\r\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='elm-players.csv';a.click()}}
+</script></body></html>

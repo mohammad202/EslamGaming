@@ -1,0 +1,9 @@
+{
+  "name": "elm-challenge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Elm challenge game with accounts and a shared leaderboard",
+  "scripts": { "start": "node server.js", "build": "node src/build.mjs" },
+  "engines": { "node": ">=22.13" },
+  "dependencies": { "pg": "8.13.1" }
+}
