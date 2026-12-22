@@ -1,7 +1,7 @@
 # Render Blueprint: New > Blueprint, pick this repository.
-databases:
-  - name: elm-challenge-db
-    plan: free
+# No database is created here: Render allows one free Postgres per workspace.
+# Set DATABASE_URL to an existing database (its Internal Database URL). The game keeps
+# its tables in a separate schema, elm_game, so sharing a database with another app is safe.
 services:
   - type: web
     name: elm-challenge
@@ -12,7 +12,7 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: DATABASE_URL
-        fromDatabase: { name: elm-challenge-db, property: connectionString }
+        sync: false
       - key: TRUST_PROXY
         value: "true"
       - key: ADMIN_KEY

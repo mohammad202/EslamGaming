@@ -18,8 +18,11 @@ module.exports = async function open() {
   if (process.env.DATABASE_URL) {
     const { Pool } = require('pg');
     const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: true } : undefined });
+    // own schema, so the game can share one database with another app without touching its tables
+    pool.on('connect', c => c.query('SET search_path TO elm_game').catch(e => console.error(e.message)));
     pool.on('error', e => console.error('database connection lost:', e.message));
     run = async (sql, params = []) => (await pool.query(sql, params)).rows;
+    await run('CREATE SCHEMA IF NOT EXISTS elm_game');
   } else {
     const { DatabaseSync } = require('node:sqlite');
     const file = process.env.DB_FILE || require('node:path').join(__dirname, 'data.sqlite');
@@ -27,6 +30,7 @@ module.exports = async function open() {
     db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL');
     run = async (sql, params = []) => db.prepare(sql.replace(/\$(\d+)/g, '?$1')).all(...params);
     console.log('using local file', file);
+    if (process.env.RENDER) console.warn('WARNING: DATABASE_URL is not set. Accounts and scores are lost on every restart.');
   }
   for (const s of SCHEMA) await run(s);
   return run;
