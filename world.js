@@ -5,7 +5,7 @@ const crypto = require('node:crypto'), zlib = require('node:zlib'), fs = require
 const BASE = '/alam-w-elm/', FILE = path.join(__dirname, 'world.enc'), HOURS = 12;
 const KDF = { N: 65536, r: 8, p: 1, maxmem: 128 * 1024 * 1024 };
 const derive = (pass, salt) => new Promise((ok, no) => crypto.scrypt(String(pass).normalize('NFKC').trim(), salt, 32, KDF, (e, k) => e ? no(e) : ok(k)));
-let files = null, line = Promise.resolve(); const open = new Map();
+let files = null, line = Promise.resolve(); const open = new Map(), tags = new Map(), zipped = new Map();
 
 async function unlock(pass) {
   const b = fs.readFileSync(FILE), key = await derive(pass, b.subarray(0, 16)), d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(16, 28));
@@ -41,6 +41,11 @@ function serve(req, res, pathname, types) {
   if (!ok && name === 'index.html') { res.writeHead(200, { 'content-type': types['.html'] }); return res.end(req.method === 'HEAD' ? '' : GATE); }
   const body = ok && files.get(name);
   if (!body) { res.writeHead(ok ? 404 : 401, { 'content-type': types['.txt'] }); return res.end(ok ? 'غير موجود' : 'أدخل كلمة المرور أول'); }
-  res.writeHead(200, { 'content-type': types[path.extname(name)] || 'application/octet-stream', 'content-length': body.length }); res.end(req.method === 'HEAD' ? '' : body);
+  // unchanged files are not sent twice, and text is compressed: both make the world open faster
+  const tag = tags.get(name) || tags.set(name, '"' + crypto.createHash('sha256').update(body).digest('hex').slice(0, 24) + '"').get(name);
+  res.setHeader('ETag', tag); res.setHeader('Cache-Control', name.endsWith('.mp3') ? 'private, max-age=86400' : 'private, no-cache');
+  if (req.headers['if-none-match'] === tag) { res.writeHead(304); return res.end(); }
+  let out = body; if (/\.(js|html|css|json)$/.test(name)) { res.setHeader('Vary', 'Accept-Encoding'); if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { out = zipped.get(name) || zipped.set(name, zlib.gzipSync(body, { level: 9 })).get(name); res.setHeader('Content-Encoding', 'gzip'); } }
+  res.writeHead(200, { 'content-type': types[path.extname(name)] || 'application/octet-stream', 'content-length': out.length }); res.end(req.method === 'HEAD' ? '' : out);
 }
 module.exports = { check, grant, serve, derive, owns: p => p === BASE.slice(0, -1) || p.startsWith(BASE) };

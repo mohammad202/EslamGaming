@@ -126,13 +126,17 @@ function readBody(req) {
 
 /* ---------- static files ---------- */
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg' };
+const zlib = require('node:zlib'), zipped = new Map();
 function serveFile(req, res, pathname) {
   let rel; try { rel = decodeURIComponent(pathname); } catch { rel = '/'; }
   if (rel === '/') rel = '/index.html'; if (rel === '/admin') rel = '/admin.html';
   const file = path.normalize(path.join(PUBLIC, rel));
   if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('غير موجود'); }
-  res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': /vendor/.test(rel) ? 'public, max-age=604800' : 'no-cache' });
-  if (req.method === 'HEAD') return res.end(); fs.createReadStream(file).pipe(res);
+  const h = { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': /vendor/.test(rel) ? 'public, max-age=604800' : 'no-cache' }, text = /\.(js|html|css)$/.test(file);
+  if (text) h.vary = 'Accept-Encoding'; const small = text && /\bgzip\b/.test(req.headers['accept-encoding'] || ''); if (small) h['content-encoding'] = 'gzip';
+  res.writeHead(200, h); if (req.method === 'HEAD') return res.end();
+  if (small) { let z = zipped.get(file); if (!z) zipped.set(file, z = zlib.gzipSync(fs.readFileSync(file), { level: 9 })); return res.end(z); }
+  fs.createReadStream(file).pipe(res);
 }
 
 async function handle(req, res) {
