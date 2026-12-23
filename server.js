@@ -1,7 +1,7 @@
 /* Game server: serves ./public and a small JSON API for accounts, saves and the leaderboard. */
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const { promisify } = require('node:util');
-const scrypt = promisify(crypto.scrypt), openDb = require('./db');
+const scrypt = promisify(crypto.scrypt), openDb = require('./db'), world = require('./world');
 
 const PORT = process.env.PORT || 3000, ADMIN_KEY = process.env.ADMIN_KEY || '', PUBLIC = path.join(__dirname, 'public');
 const SESSION_DAYS = 30, MAX_BODY = 64 * 1024, TRUST_PROXY = process.env.TRUST_PROXY === 'true';
@@ -95,6 +95,12 @@ const routes = {
         answered = CASE WHEN $3 > score THEN $6 ELSE answered END, score = CASE WHEN $3 > score THEN $3 ELSE score END WHERE id = $7 RETURNING *`, [won, now(), score, stages, right, asked, p.id]);
     return { me: publicPlayer(rows[0]) };
   },
+  'POST /api/world': async (req, res, b) => {
+    // only wrong passwords count, so a whole office behind one address can still come in
+    const key = 'world:' + address(req), h = hits.get(key); if (h && h.until > Date.now() && h.n >= 12) throw new HttpError(429, 'محاولات كثيرة. جرب بعد 10 دقائق · Too many tries');
+    if (typeof b.password !== 'string' || b.password.length > 64 || !(await world.check(b.password))) { limit(key, 1e9, 600); throw new HttpError(403, 'كلمة المرور غير صحيحة · Wrong password'); }
+    res.setHeader('Set-Cookie', world.grant((id, age) => cookie(req, id, age).replace('sid=', 'wid='))); return { ok: true };
+  },
   'GET /api/leaderboard': async () => ({ players: (await q('SELECT * FROM players WHERE score > 0 ORDER BY score DESC, seen_at ASC LIMIT 100')).map(publicPlayer) }),
 
   /* ---- admin: send the key as "Authorization: Bearer ..." ---- */
@@ -119,7 +125,7 @@ function readBody(req) {
 }
 
 /* ---------- static files ---------- */
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.mp3': 'audio/mpeg' };
 function serveFile(req, res, pathname) {
   let rel; try { rel = decodeURIComponent(pathname); } catch { rel = '/'; }
   if (rel === '/') rel = '/index.html'; if (rel === '/admin') rel = '/admin.html';
@@ -133,7 +139,7 @@ async function handle(req, res) {
   const { pathname } = new URL(req.url, 'http://x');
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin'); res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   if (pathname === '/healthz') return res.end('ok');
-  if (!pathname.startsWith('/api/')) { if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); } return serveFile(req, res, pathname); }
+  if (!pathname.startsWith('/api/')) { if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); } return world.owns(pathname) ? world.serve(req, res, pathname, TYPES) : serveFile(req, res, pathname); }
   const send = (status, body) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
   try {
     const route = routes[`${req.method} ${pathname}`]; if (!route) throw new HttpError(404, 'غير موجود');
